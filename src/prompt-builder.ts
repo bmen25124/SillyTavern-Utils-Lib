@@ -49,6 +49,12 @@ export interface BuildPromptOptions {
   instructName?: string;
   contextName?: string;
   syspromptName?: string;
+  /**
+   * System prompt text for text completion, used instead of looking up `syspromptName`.
+   * Works without a preset name, is also what `{{original}}` expands to, and takes precedence over
+   * a character card's system prompt even when `prefer_character_prompt` is on.
+   */
+  systemPromptContent?: string;
   maxContext?: number | 'preset' | 'active';
   includeNames?: boolean;
   ignoreCharacterFields?: boolean;
@@ -183,6 +189,7 @@ export async function buildPrompt(
     instructName,
     contextName,
     syspromptName,
+    systemPromptContent,
     maxContext,
     includeNames,
     ignoreCharacterFields,
@@ -360,17 +367,21 @@ export async function buildPrompt(
       mesExamplesArray = st_formatInstructModeExamples(mesExamplesArray, name1, name2);
     }
 
-    const syspromptPreset = context.getPresetManager('sysprompt')?.getCompletionPresetByName(syspromptName) as
-      | undefined
-      | SyspromptSettings;
-    if (syspromptPreset) {
+    const hasExplicitSystemPrompt = systemPromptContent !== undefined;
+    const syspromptPreset = hasExplicitSystemPrompt
+      ? undefined
+      : (context.getPresetManager('sysprompt')?.getCompletionPresetByName(syspromptName) as
+          | undefined
+          | SyspromptSettings);
+    const syspromptContent = systemPromptContent ?? syspromptPreset?.content;
+    if (syspromptContent !== undefined) {
       system =
-        context.powerUserSettings.prefer_character_prompt && system
+        !hasExplicitSystemPrompt && context.powerUserSettings.prefer_character_prompt && system
           ? system
-          : st_baseChatReplace(syspromptPreset.content, name1, name2);
+          : st_baseChatReplace(syspromptContent, name1, name2);
       system = isInstruct
         ? st_formatInstructModeSystemPrompt(
-            context.substituteParams(system, name1, name2, syspromptPreset.content),
+            context.substituteParams(system, name1, name2, syspromptContent),
             instructPreset,
           )
         : system;
